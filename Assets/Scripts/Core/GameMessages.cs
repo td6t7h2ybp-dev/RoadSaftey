@@ -19,13 +19,40 @@ namespace RoadSafety.Core
         /// <summary>Raised when the avatar must say something.</summary>
         public static event Action<string> Said;
 
+        /// <summary>Raised when lines must be read aloud only (menus, end screen), one after the other.</summary>
+        public static event Action<string[]> Spoken;
+
+        /// <summary>Reads these Arabic lines aloud with the child voice, without a bubble (US 5.1).</summary>
+        public static void Speak(params string[] arabicLines)
+        {
+            if (arabicLines != null && arabicLines.Length > 0)
+                Spoken?.Invoke(arabicLines);
+        }
+
         /// <summary>Raised when a sound effect must be played by the HUD.</summary>
         public static event Action<AudioClip> SfxRequested;
 
+        /// <summary>Who says the current line: null = the friend in the car, else a person in the street.</summary>
+        public static Transform Speaker { get; private set; }
+        /// <summary>Until when the bubble stays on <see cref="Speaker"/>.</summary>
+        public static float SpeakerUntil { get; private set; }
+
+        /// <summary>The friend in the car says it (bubble + voice + gesture).</summary>
         public static void Say(string arabicText)
         {
-            if (!string.IsNullOrEmpty(arabicText))
-                Said?.Invoke(arabicText);
+            if (string.IsNullOrEmpty(arabicText)) return;
+            Speaker = null;
+            Said?.Invoke(arabicText);
+        }
+
+        /// <summary>A person of the street says it (the pedestrian's own "thank you"): the bubble points at them, the friend stays quiet.</summary>
+        public static void SayFrom(Transform who, string arabicText)
+        {
+            if (string.IsNullOrEmpty(arabicText)) return;
+            if (who == null) { Say(arabicText); return; }
+            Speaker = who;
+            SpeakerUntil = Time.time + 3.5f;
+            Said?.Invoke(arabicText);
         }
 
         public static void PlaySfx(AudioClip clip)
@@ -40,6 +67,8 @@ namespace RoadSafety.Core
         private static void ResetStatics()
         {
             Said = null;
+            Spoken = null;
+            Speaker = null;
             SfxRequested = null;
         }
     }
@@ -63,6 +92,17 @@ namespace RoadSafety.Core
         public const string Finish = "وصلت بالسلامة!";
         public const string WrongLane = "انتبه! سيّارة أمامك";
         public const string TryAgain = "لا بأس! لنحاول مرة أخرى";
+        public const string HitPedestrian = "انتبه! كدت تصدم شخصًا";
+        // warnings before each danger, so the child knows what is coming
+        public const string WarnOldMan = "انتبه! جدّ يريد أن يعبر الطريق،\nهو يمشي ببطء، انتظره";
+        public const string WarnPhone = "انتبه! هذا الشخص ينظر إلى هاتفه\nولا يرى السيّارات";
+        public const string WarnChild = "انتبه! طفل صغير قرب الطريق،\nخفّف السرعة";
+        public const string WarnLight = "انتبه! إشارة مرور أمامك،\nراقب لونها";
+        public const string WarnCrosswalk = "انتبه! ممرّ للمشاة أمامك،\nقد يعبر أحد";
+        public const string WarnCurve = "انتبه! منعطف أمامك،\nخفّف السرعة";
+        public const string WarnFinish = "اقتربنا من النهاية،\nواصل بحذر";
+        public const string WarnCarAhead = "انتبه! سيّارة قادمة،\nابقَ في طريقك";
+        public const string WarnBus = "انتبه! حافلة متوقّفة،\nقد يخرج طفل من ورائها";
 
         private static readonly Dictionary<string, string> Voices = new Dictionary<string, string>
         {
@@ -82,21 +122,51 @@ namespace RoadSafety.Core
             { Finish, "vo_finish" },
             { WrongLane, "vo_wrong_lane" },
             { TryAgain, "vo_try_again" },
+            { HitPedestrian, "vo_hit_pedestrian" },
+            { WarnOldMan, "vo_warn_oldman" },
+            { WarnPhone, "vo_warn_phone" },
+            { WarnChild, "vo_warn_child" },
+            { WarnBus, "vo_warn_bus" },
+            { WarnLight, "vo_warn_light" },
+            { WarnCrosswalk, "vo_warn_crosswalk" },
+            { WarnCurve, "vo_warn_curve" },
+            { WarnFinish, "vo_warn_finish" },
+            { WarnCarAhead, "vo_warn_car" },
         };
 
         private static readonly Dictionary<string, AudioClip> Cache = new Dictionary<string, AudioClip>();
 
-        /// <summary>The voice clip for this line (Resources/Audio/VO/...), or null if it has none.</summary>
+        /// <summary>
+        /// The voice clip for this line, or null if it has none. Named lines use Resources/Audio/VO/&lt;name&gt;;
+        /// every other Arabic text of the game (menus, badges, end screen) has its clip in
+        /// Resources/Audio/VO/Auto/vo_&lt;hash&gt; (RoadSafety > Audio, see README), so every instruction is spoken.
+        /// </summary>
         public static AudioClip VoiceFor(string line)
         {
-            if (line == null || !Voices.TryGetValue(line, out string file))
+            if (string.IsNullOrEmpty(line))
                 return null;
+            if (!Voices.TryGetValue(line, out string file))
+                file = "Auto/vo_" + Hash(System.Text.RegularExpressions.Regex.Replace(line, @" \(\d+\)$", "")); // "... (2)" on the end screen
             if (!Cache.TryGetValue(file, out AudioClip clip) || clip == null)
             {
                 clip = Resources.Load<AudioClip>("Audio/VO/" + file);
+                if (clip == null && !file.StartsWith("Auto/")) // not recorded yet: the generated voice, if any
+                    clip = Resources.Load<AudioClip>("Audio/VO/Auto/vo_" + Hash(line));
                 Cache[file] = clip;
             }
             return clip;
+        }
+
+        /// <summary>FNV-1a 32-bit hash of the UTF-8 text (same as Tools/make_voices.py), as 8 hex digits.</summary>
+        public static string Hash(string text)
+        {
+            uint h = 2166136261;
+            foreach (byte b in System.Text.Encoding.UTF8.GetBytes(text.Replace("\r", "")))
+            {
+                h ^= b;
+                h *= 16777619;
+            }
+            return h.ToString("x8");
         }
     }
 }

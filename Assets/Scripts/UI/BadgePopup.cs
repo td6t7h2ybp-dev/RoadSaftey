@@ -10,6 +10,8 @@ namespace RoadSafety.UI
     /// <summary>"شارة جديدة!" popup when a badge is unlocked (US 3.2). Several badges are shown one after the other.</summary>
     public class BadgePopup : MonoBehaviour
     {
+        public const string NewBadge = "شارة جديدة!";
+
         [SerializeField] private RectTransform panel;
         [SerializeField] private CanvasGroup group;
         [SerializeField] private Image icon;
@@ -30,7 +32,7 @@ namespace RoadSafety.UI
             RectTransform iconRect = UIKit.MakeRect("Icon", popup.panel, UIKit.Middle, new Vector2(230f, 0f), new Vector2(190f, 190f));
             popup.icon = UIKit.AddImage(iconRect.gameObject, null, false);
             Text header = UIKit.MakeText("Header", popup.panel, 44, new Vector2(-90f, 45f), new Vector2(460f, 70f));
-            header.text = ArabicText.Fix("شارة جديدة!");
+            header.text = ArabicText.Fix(NewBadge);
             header.color = UIKit.SoftOrange;
             popup.title = UIKit.MakeText("Title", popup.panel, 58, new Vector2(-90f, -35f), new Vector2(460f, 80f));
             return popup;
@@ -51,6 +53,7 @@ namespace RoadSafety.UI
                 KeyValuePair<BadgeInfo, Action> next = queue.Dequeue();
                 icon.sprite = UIKit.LoadSprite(next.Key.Sprite);
                 title.text = ArabicText.Fix(next.Key.Title);
+                RoadSafety.Core.GameMessages.Speak(NewBadge, next.Key.Title);
                 next.Value?.Invoke();
                 yield return UIKit.Animate(0.4f, k =>
                 {

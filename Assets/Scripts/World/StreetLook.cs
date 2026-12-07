@@ -296,13 +296,14 @@ namespace RoadSafety.World
             foreach (RoadSafety.AI.NpcCar car in Object.FindObjectsByType<RoadSafety.AI.NpcCar>(FindObjectsSortMode.None))
             {
                 string n = car.name;
+                if (car.transform.Find("Model_Real") != null) continue; // a real car model is saved in the scene
                 string model = n.Contains("Taxi") ? "taxi" : n.Contains("Louage") ? "van" : n.Contains("Orange") ? "hatchback-sports" : n.Contains("Green") ? "sedan" : "suv";
-                var prefab = Resources.Load<GameObject>("Models/Cars/" + model);
                 Transform old = car.transform.Find("Model");
-                if (prefab == null || old == null) continue;
+                if (old == null) continue;
                 var holder = new GameObject("Model_Styled").transform;
                 holder.SetParent(car.transform, false);
-                GameObject go = Object.Instantiate(prefab, holder, false);
+                // round, toy-like bodies (US 5.2: soft rounded vehicles for children)
+                GameObject go = RoundCar(holder, model);
                 Bounds b = LocalBounds(holder, go);
                 if (b.size.z < 1e-3f) { EditorPreviewLog.Kill(holder.gameObject); continue; }
                 float length = n.Contains("Louage") ? 4.9f : 4.1f;
@@ -398,6 +399,11 @@ namespace RoadSafety.World
                 }
                 boat.gameObject.AddComponent<Bobbing>();
             }
+
+            // the bay sits at the end of the (winding) road: turn the whole view to face the last bend
+            Quaternion end = RoadPath.Rotation(shore);
+            root.rotation = end;
+            root.position = RoadPath.ToWorld(new Vector3(0f, 0f, shore)) - end * new Vector3(0f, 0f, shore);
         }
 
         private static Transform Box(Transform parent, string name, Vector3 position, Vector3 size, Material m) => Shape(PrimitiveType.Cube, parent, name, position, size, m);
@@ -437,8 +443,9 @@ namespace RoadSafety.World
             {
                 Transform house = r.transform.parent;
                 if (house == null || house.Find("WindowFrame") == null) continue;
-                float z = r.transform.position.z;
-                if (z < FromZ || z > ToZ || Mathf.Abs(r.transform.position.x) > 16f) continue;
+                Vector3 rp = RoadPath.ToRoad(r.transform.position);
+                float z = rp.z;
+                if (z < FromZ || z > ToZ || Mathf.Abs(rp.x) > 16f) continue;
 
                 if (r.name == "Door" && door != null && doors < 8)
                 {
@@ -484,6 +491,62 @@ namespace RoadSafety.World
             foreach (Renderer r in go.GetComponentsInChildren<Renderer>(true))
                 r.shadowCastingMode = ShadowCastingMode.Off;
             return true;
+        }
+
+        /// <summary>
+        /// A round, toy-like car built from spheres and cylinders: a bubble body, a domed cabin with a
+        /// glass band, fat round wheels and round lights. Colour from the model kind.
+        /// </summary>
+        private static GameObject RoundCar(Transform parent, string kind)
+        {
+            Shader lit = Shader.Find("Universal Render Pipeline/Lit");
+            Material M(Color c, float smooth)
+            {
+                var m = new Material(lit);
+                m.SetColor("_BaseColor", c);
+                m.SetFloat("_Smoothness", smooth);
+                return m;
+            }
+            Color paint = kind == "taxi" ? new Color(1f, 0.8f, 0.05f)
+                        : kind == "van" ? new Color(0.96f, 0.96f, 0.93f)
+                        : kind == "hatchback-sports" ? new Color(1f, 0.45f, 0.1f)
+                        : kind == "sedan" ? new Color(0.2f, 0.75f, 0.35f)
+                        : new Color(0.15f, 0.55f, 1f);
+            Material body = M(paint, 0.75f), glass = M(new Color(0.55f, 0.8f, 0.95f), 0.95f);
+            Material tyre = M(new Color(0.12f, 0.12f, 0.14f), 0.2f), hub = M(new Color(0.85f, 0.85f, 0.88f), 0.6f);
+            Material head = M(new Color(1f, 0.97f, 0.75f), 0.9f), tail = M(new Color(1f, 0.15f, 0.12f), 0.8f);
+            bool van = kind == "van";
+            float len = van ? 4.8f : 4f;
+
+            var root = new GameObject("RoundCar");
+            root.transform.SetParent(parent, false);
+            void P(PrimitiveType t, Material m, Vector3 pos, Vector3 scale, Vector3 euler = default)
+            {
+                var g = GameObject.CreatePrimitive(t);
+                EditorPreviewLog.Kill(g.GetComponent<Collider>());
+                g.transform.SetParent(root.transform, false);
+                g.transform.localPosition = pos;
+                g.transform.localEulerAngles = euler;
+                g.transform.localScale = scale;
+                g.GetComponent<Renderer>().sharedMaterial = m;
+            }
+            P(PrimitiveType.Sphere, body, new Vector3(0f, 0.78f, 0f), new Vector3(1.95f, 0.95f, len));                         // bubble body
+            P(PrimitiveType.Sphere, glass, new Vector3(0f, 1.28f, van ? 0.1f : -0.15f), new Vector3(1.62f, 1.05f, len * (van ? 0.8f : 0.55f))); // glass band
+            P(PrimitiveType.Sphere, body, new Vector3(0f, 1.5f, van ? 0.1f : -0.15f), new Vector3(1.56f, 0.8f, len * (van ? 0.78f : 0.5f)));  // domed roof
+            foreach (float x in new[] { -0.86f, 0.86f })
+                foreach (float z in new[] { -len * 0.31f, len * 0.31f })
+                {
+                    P(PrimitiveType.Cylinder, tyre, new Vector3(x, 0.38f, z), new Vector3(0.76f, 0.16f, 0.76f), new Vector3(0f, 0f, 90f));
+                    P(PrimitiveType.Cylinder, hub, new Vector3(x * 1.1f, 0.38f, z), new Vector3(0.36f, 0.04f, 0.36f), new Vector3(0f, 0f, 90f));
+                }
+            foreach (float x in new[] { -0.52f, 0.52f })
+            {
+                P(PrimitiveType.Sphere, head, new Vector3(x, 0.85f, len * 0.47f), new Vector3(0.32f, 0.3f, 0.2f));
+                P(PrimitiveType.Sphere, tail, new Vector3(x, 0.85f, -len * 0.47f), new Vector3(0.28f, 0.24f, 0.16f));
+            }
+            if (kind == "taxi")
+                P(PrimitiveType.Capsule, M(Color.white, 0.6f), new Vector3(0f, 1.95f, -0.15f), new Vector3(0.22f, 0.35f, 0.22f), new Vector3(0f, 0f, 90f));
+            return root;
         }
 
         private static Bounds LocalBounds(Transform space, GameObject go)

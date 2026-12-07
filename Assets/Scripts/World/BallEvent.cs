@@ -51,7 +51,9 @@ namespace RoadSafety.World
             if (sideways > roadHalfWidth || d < 0f)
                 return;
 
-            if (!warned && d < warnDistance)
+            // difficulté croissante : l'alerte arrive plus tard aux niveaux 2 et 3 (50 m, 42 m, 34 m)
+            float alerte = warnDistance * (1f - 0.16f * (LevelSession.Level - 1));
+            if (!warned && d < alerte)
             {
                 warned = true;
                 if (warningSign != null)

@@ -30,10 +30,43 @@ namespace RoadSafety.AI
         {
             // every NPC, the 4 evaluation pedestrians included, is the same rigged character as the
             // player's friend (same graphic style), each with its own clothes colours
-            switch (go.name)
+            string n = go.name;
+            // children stay like the friend in the car
+            if (n == "SchoolKid" || n == "Scenario_Child" || n.StartsWith("PlayingKid_")) return ModelPath;
+            if (n.Contains("PhoneUser")) return ModelPath; // the hesitating crosser: the friend's character, in other colours
+            if (n.Contains("OldMan") || n.Contains("Vieux")) return "Models/People/OldMan";
+            // grown-ups: a realistic person each (same look as the friend: Mixamo-style rigs)
+            var adults = Adults();
+            if (adults.Count == 0) return ModelPath;
+            return adults[Mathf.Min(adults.Count - 1, (int)(Hash01(n + "#look") * adults.Count))];
+        }
+
+        private static List<string> adultCache;
+        /// <summary>Realistic Sketchfab people (and Mixamo ones) whose skeleton this script can pose.</summary>
+        private static List<string> Adults()
+        {
+            if (adultCache != null) return adultCache;
+            adultCache = new List<string>();
+            string[] all = { "Models/Sketchfab/sf_man1", "Models/Sketchfab/sf_man2", "Models/Sketchfab/sf_man3",
+                             "Models/Sketchfab/sf_woman1", "Models/Sketchfab/sf_woman2",
+                             }; // no Mixamo characters (Michelle, Remy, Ch13, Ch41): Sketchfab people only
+            foreach (string p in all)
             {
-                default: return ModelPath;
+                var go = Resources.Load<GameObject>(p);
+                if (go == null) continue;
+                bool hips = false, lhand = false, rfoot = false;
+                foreach (Transform t in go.GetComponentsInChildren<Transform>(true))
+                {
+                    string n = t.name;
+                    if (n.Contains("Hips")) hips = true;
+                    if (n.Contains("LeftHand") || n.Contains("L_Hand") || n == "Fist.L") lhand = true;
+                    if (n.Contains("RightFoot") || n.Contains("R_Foot") || n == "Foot.R") rfoot = true;
+                }
+                if (hips && lhand && rfoot) adultCache.Add(p);
+                else Debug.Log($"[RiggedNpc] {p}: squelette non reconnu, ignoré");
             }
+            Debug.Log("[RiggedNpc] adultes : " + string.Join(", ", adultCache));
+            return adultCache;
         }
 
         private bool customModel;
@@ -132,6 +165,16 @@ namespace RoadSafety.AI
             if (upper != null) upperRest = upper.localPosition;
 
             Transform existing = src.Find(BodyName);
+            // a role model replaces an older baked body (the boy) when Play starts
+            bool bakedMixamo = existing != null && System.Array.Exists(existing.GetComponentsInChildren<Transform>(true), t => t.name.StartsWith("mixamorig"));
+            if (existing != null && Application.isPlaying && (bakedMixamo || src.name.Contains("PhoneUser")
+                || (ModelFor(src.gameObject) != ModelPath && System.Array.Exists(existing.GetComponentsInChildren<Transform>(true), t => t.name.StartsWith("CC_Base_L_Thigh")))))
+            {
+                existing.name = BodyName + "_Old";
+                existing.gameObject.SetActive(false);
+                if (Application.isPlaying) Destroy(existing.gameObject);
+                existing = null;
+            }
             bool baked = existing != null;
             GameObject body;
             if (baked)
@@ -164,6 +207,7 @@ namespace RoadSafety.AI
 
                 if (customModel) KeepOwnLook(body); // these characters keep their own clothes and textures
                 else Clothe(body, bake);
+                foreach (Animator an in body.GetComponentsInChildren<Animator>(true)) an.enabled = false; // posed by this script
 
                 // height: feet to the top of the head
                 float feet = Mathf.Min(lFoot.position.y, rFoot.position.y);
@@ -197,6 +241,7 @@ namespace RoadSafety.AI
             for (int i = 0; i < posed.Length; i++)
                 if (posed[i] != null) posedRest[i] = posed[i].localRotation;
             hipRest = hip.localPosition;
+            if (!bake) DressRole(); // same character as the friend, dressed for the role
             phase = Hash01(src.name) * 10f;
             if (!bake) Pose();
             return true;
@@ -248,6 +293,7 @@ namespace RoadSafety.AI
         {
             Color top = ColourOf("Body", "Smock", new Color(0.3f, 0.5f, 0.7f));
             Color bottom = ColourOf("Leg", "Thigh", new Color(0.25f, 0.25f, 0.3f));
+            if (src.name.Contains("PhoneUser")) { top = new Color(0.95f, 0.45f, 0.12f); bottom = new Color(0.12f, 0.2f, 0.45f); } // orange top: easy to spot
             bool striped = Hash01(src.name + "s") < 0.3f;
             Texture tex = striped ? (bake && BakeStripes != null ? BakeStripes() : Stripes()) : Texture2D.whiteTexture;
             int counter = 0;
@@ -302,6 +348,90 @@ namespace RoadSafety.AI
             return stripes;
         }
 
+        /// <summary>
+        /// Same rigged character as the player's friend, dressed so the role reads at a glance:
+        /// old man = white hair and beard, flat cap, beige cardigan, brown trousers, stoop and cane;
+        /// child = bigger head, red cap with a visor, yellow school backpack, bright blue hoodie.
+        /// </summary>
+        private void DressRole()
+        {
+            string n = src.name;
+            bool oldMan = n == "Scenario_OldMan";
+            bool child = n == "Scenario_Child" || n == "SchoolKid";
+            if (!oldMan && !child) return;
+            float k = Mathf.Max(0.5f, HeightFor(src.gameObject) / 1.6f);
+            Vector3 up = transform.up, fwd = transform.forward, right = transform.right;
+
+            if (oldMan)
+            {
+                Tint(new[] { "hair" }, new Color(0.9f, 0.9f, 0.88f));
+                Tint(new[] { "hoodie", "lambert22" }, new Color(0.66f, 0.56f, 0.4f));
+                Tint(new[] { "short", "pant" }, new Color(0.32f, 0.23f, 0.15f));
+                if (spine != null) posedRest[0] = Quaternion.AngleAxis(16f, spine.InverseTransformDirection(right)) * posedRest[0]; // stoop
+                Prop(PrimitiveType.Sphere, "Barbe", head, head.position + fwd * 0.07f * k + up * 0.01f * k, new Vector3(0.13f, 0.1f, 0.08f) * k, new Color(0.92f, 0.92f, 0.9f));
+                Prop(PrimitiveType.Cylinder, "Casquette", head, head.position + up * 0.17f * k, new Vector3(0.21f, 0.025f, 0.23f) * k, new Color(0.38f, 0.33f, 0.28f));
+                Prop(PrimitiveType.Cube, "Visiere", head, head.position + up * 0.165f * k + fwd * 0.12f * k, new Vector3(0.16f, 0.015f, 0.07f) * k, new Color(0.38f, 0.33f, 0.28f));
+                cane = Prop(PrimitiveType.Cylinder, "Canne", transform, rHand.position - up * 0.42f * k, new Vector3(0.03f, 0.42f * k, 0.03f), new Color(0.36f, 0.22f, 0.1f));
+                caneHalf = 0.42f * k;
+            }
+            else
+            {
+                head.localScale *= 1.15f; // child proportions
+                Tint(new[] { "hoodie", "lambert22" }, new Color(0.1f, 0.55f, 1f));
+                Prop(PrimitiveType.Cylinder, "Casquette", head, head.position + up * 0.19f * k, new Vector3(0.22f, 0.04f, 0.22f) * k, new Color(1f, 0.23f, 0.19f));
+                Prop(PrimitiveType.Cube, "Visiere", head, head.position + up * 0.175f * k + fwd * 0.14f * k, new Vector3(0.17f, 0.015f, 0.1f) * k, new Color(1f, 0.23f, 0.19f));
+                Transform back = spine != null ? spine : hip;
+                Prop(PrimitiveType.Cube, "Cartable", back, back.position - fwd * 0.16f * k + up * 0.02f * k, new Vector3(0.28f, 0.32f, 0.13f) * k, new Color(1f, 0.8f, 0f));
+            }
+        }
+
+        private void Tint(string[] keys, Color c)
+        {
+            foreach (Renderer r in model.GetComponentsInChildren<Renderer>(true))
+            {
+                string n = r.name.ToLowerInvariant();
+                foreach (Material m0 in r.sharedMaterials) if (m0 != null) n += " " + m0.name.ToLowerInvariant();
+                Mesh mesh = r is SkinnedMeshRenderer sk ? sk.sharedMesh : r.GetComponent<MeshFilter>()?.sharedMesh;
+                if (mesh != null) n += " " + mesh.name.ToLowerInvariant();
+                bool hit = false;
+                foreach (string key in keys) if (n.Contains(key)) hit = true;
+                if (!hit) continue;
+                Material[] mats = r.materials;
+                foreach (Material m in mats)
+                {
+                    foreach (string p in new[] { "baseColorFactor", "_BaseColor", "_Color" }) if (m.HasProperty(p)) m.SetColor(p, c);
+                    foreach (string p in new[] { "baseColorTexture", "_BaseMap", "_MainTex" }) if (m.HasProperty(p)) m.SetTexture(p, Texture2D.whiteTexture);
+                }
+                r.materials = mats;
+            }
+        }
+
+        private Transform cane;
+        private float caneHalf;
+
+        private Transform Prop(PrimitiveType shape, string name, Transform parent, Vector3 pos, Vector3 size, Color c)
+        {
+            if (parent == null) return null;
+            var go = GameObject.CreatePrimitive(shape);
+            go.name = name;
+            Destroy(go.GetComponent<Collider>());
+            go.transform.SetParent(parent, true);
+            go.transform.SetPositionAndRotation(pos, transform.rotation);
+            Vector3 ls = parent.lossyScale;
+            go.transform.localScale = new Vector3(size.x / Mathf.Max(1e-4f, ls.x), size.y / Mathf.Max(1e-4f, ls.y), size.z / Mathf.Max(1e-4f, ls.z));
+            var r = go.GetComponent<Renderer>();
+            var m = new Material(r.sharedMaterial);
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", c);
+            if (m.HasProperty("_Color")) m.SetColor("_Color", c);
+            r.sharedMaterial = m;
+            if (bodyRenderers != null)
+            {
+                var list = new List<Renderer>(bodyRenderers) { r };
+                bodyRenderers = list.ToArray();
+            }
+            return go.transform;
+        }
+
         private bool FindBones()
         {
             var all = model.GetComponentsInChildren<Transform>(true);
@@ -314,11 +444,23 @@ namespace RoadSafety.AI
                 { "L_Thigh", "LeftUpLeg" }, { "L_Calf", "LeftLeg" }, { "L_Foot", "LeftFoot" },
                 { "R_Thigh", "RightUpLeg" }, { "R_Calf", "RightLeg" }, { "R_Foot", "RightFoot" },
             };
+            // Quaternius rig ("CharacterArmature")
+            var quat = new Dictionary<string, string>
+            {
+                { "Hip", "Hips" }, { "Spine02", "Torso" }, { "Head", "Head" },
+                { "L_Upperarm", "UpperArm.L" }, { "L_Forearm", "LowerArm.L" }, { "L_Hand", "Fist.L" },
+                { "R_Upperarm", "UpperArm.R" }, { "R_Forearm", "LowerArm.R" }, { "R_Hand", "Fist.R" },
+                { "L_Thigh", "UpperLeg.L" }, { "L_Calf", "LowerLeg.L" }, { "L_Foot", "Foot.L" },
+                { "R_Thigh", "UpperLeg.R" }, { "R_Calf", "LowerLeg.R" }, { "R_Foot", "Foot.R" },
+            };
             Transform F(string key)
             {
                 foreach (Transform t in all)
                     if (t.name.StartsWith("CC_Base_" + key + "_") && !t.name.EndsWith("_0") && !t.name.EndsWith("_1"))
                         return t;
+                if (quat.TryGetValue(key, out string q))
+                    foreach (Transform t in all)
+                        if (t.name == q) return t;
                 if (mixamo.TryGetValue(key, out string m))
                     foreach (Transform t in all)
                     {
@@ -397,6 +539,10 @@ namespace RoadSafety.AI
             // arms: the AI's arm limbs (wave, tea, gesture) are copied to the body
             Arm(armL, lUpper, lFore, lHand, -1f);
             Arm(armR, rUpper, rFore, rHand, 1f);
+
+            // the old man's cane stays upright in his hand
+            if (cane != null && rHand != null)
+                cane.SetPositionAndRotation(rHand.position + transform.forward * 0.03f - transform.up * caneHalf, transform.rotation);
 
             // the head looks around a little
             head.rotation = Quaternion.AngleAxis(Mathf.Sin(t * 0.37f) * 9f, up) * head.rotation;

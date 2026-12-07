@@ -7,19 +7,21 @@ namespace RoadSafety.UI
     /// The HUD in a flat "sticker" style, like a mobile kids' game: solid colour buttons with a
     /// thick ink outline, a solid lip underneath (no gradients, no glow, no glassy bevels),
     /// chunky white icons. Counters are dark ink pills with white numbers so they read on any
-    /// background. Go is a green pedal with arrows, Stop a red octagon, the shape every child
-    /// already knows from the street. Buttons, places and behaviour do not change.
+    /// background. Go is a round green button with arrows, Stop a round red button with a bar:
+    /// every button is round. Buttons, places and behaviour do not change.
     /// Every sprite is drawn in code (no new image files).
     /// </summary>
     public static class HudRestyle
     {
         private const int Size = 256;
-        public static readonly Color Ink = new Color32(30, 27, 46, 255);       // outlines and text
+        public static readonly Color Ink = new Color32(35, 30, 70, 255);       // outlines and text: thick dark ink so the bright colours pop
         private static readonly Color Paper = new Color32(255, 252, 245, 255);  // icons, bubble
-        private static readonly Color Red = new Color32(236, 86, 76, 255);      // Stop: red, softened
-        private static readonly Color Green = new Color32(126, 204, 72, 255);   // vert pomme
-        private static readonly Color Yellow = new Color32(255, 206, 60, 255);  // jaune soleil
-        private static readonly Color Blue = new Color32(92, 184, 240, 255);    // bleu ciel
+        private static readonly Color Red = new Color32(255, 59, 48, 255);      // Stop: bright toy red
+        private static readonly Color Green = new Color32(46, 204, 64, 255);     // Go: vivid green
+        private static readonly Color Yellow = new Color32(255, 204, 0, 255);    // horn: sunny yellow
+        private static readonly Color Blue = new Color32(0, 136, 255, 255);     // arrows: bright blue
+        private static readonly Color Lilac = new Color32(175, 82, 222, 255);   // settings: bright purple
+        private static readonly Color Pink = new Color32(255, 140, 0, 255);     // badges: bright orange
         private static readonly Color Orange = new Color32(255, 128, 56, 255);
 
         private const float InkWidth = 0.06f;  // ink line width (in -1..1 units)
@@ -41,13 +43,13 @@ namespace RoadSafety.UI
 
         public static void Apply(HUDController.Refs ui)
         {
-            Set(ui.left, Cached("left", () => Round((x, y) => Arrow(-x, y), Blue)));
-            Set(ui.right, Cached("right", () => Round((x, y) => Arrow(x, y), Blue)));
-            Set(ui.horn, Cached("horn", () => Round(Horn, Yellow)));
-            Set(ui.settingsButton, Cached("gear", () => Round(Gear, Blue)));
-            Set(ui.badgesButton, Cached("star", () => Round(StarGlyph, Green)));
-            Set(ui.go, Cached("go", GoPedal));
-            Set(ui.stop, Cached("stop", StopSign));
+            Set(ui.left, Cached("left2v", () => Round((x, y) => Arrow(-x, y), Blue)));
+            Set(ui.right, Cached("right2v", () => Round((x, y) => Arrow(x, y), Blue)));
+            Set(ui.horn, Cached("horn2v", () => Round(Horn, Yellow)));
+            Set(ui.settingsButton, Cached("gear2v", () => Round(Gear, Lilac)));
+            Set(ui.badgesButton, Cached("star2v", () => Round(StarGlyph, Pink)));
+            Set(ui.go, Cached("go_round2v", GoPedal));
+            Set(ui.stop, Cached("stop_round2v", StopSign));
 
             // The counters and the speech bubble keep the game's own panels (ui_panel.png), so the
             // saved scene, the Editor and Play mode always look the same.
@@ -56,13 +58,13 @@ namespace RoadSafety.UI
         /// <summary>The new buttons, by the name of the HUD sprite file they replace (HudBake writes them).</summary>
         public static System.Collections.Generic.IEnumerable<(string file, Sprite sprite)> BakeList()
         {
-            yield return ("btn_left", Cached("left", () => Round((x, y) => Arrow(-x, y), Blue)));
-            yield return ("btn_right", Cached("right", () => Round((x, y) => Arrow(x, y), Blue)));
-            yield return ("btn_horn", Cached("horn", () => Round(Horn, Yellow)));
-            yield return ("btn_settings", Cached("gear", () => Round(Gear, Blue)));
-            yield return ("btn_badges", Cached("star", () => Round(StarGlyph, Green)));
-            yield return ("btn_go", Cached("go", GoPedal));
-            yield return ("btn_stop", Cached("stop", StopSign));
+            yield return ("btn_left", Cached("left2v", () => Round((x, y) => Arrow(-x, y), Blue)));
+            yield return ("btn_right", Cached("right2v", () => Round((x, y) => Arrow(x, y), Blue)));
+            yield return ("btn_horn", Cached("horn2v", () => Round(Horn, Yellow)));
+            yield return ("btn_settings", Cached("gear2v", () => Round(Gear, Lilac)));
+            yield return ("btn_badges", Cached("star2v", () => Round(StarGlyph, Pink)));
+            yield return ("btn_go", Cached("go_round2v", GoPedal));
+            yield return ("btn_stop", Cached("stop_round2v", StopSign));
         }
 
         private static Image Panel(RectTransform rect)
@@ -173,11 +175,12 @@ namespace RoadSafety.UI
         private static Sprite Round(Shape glyph, Color face) =>
             Sticker((x, y) => Mathf.Sqrt(x * x + y * y) - 0.74f, glyph, face);
 
+        // Go and Stop are round like every other button (US 5.2: rounded UI shapes)
         private static Sprite GoPedal() =>
-            Sticker((x, y) => RoundRect(x / Mathf.Lerp(1f, 0.86f, (y + 1f) * 0.5f), y, 0.5f, 0.76f, 0.24f), Chevrons, Green);
+            Round((x, y) => Chevrons(x * 1.6f, y * 1.6f - 0.12f) / 1.6f, Green);
 
         private static Sprite StopSign() =>
-            Sticker(Octagon, (x, y) => Box(x, y, 0f, 0f, 0.82f, 0.22f), Red);
+            Round((x, y) => Box(x, y, 0f, 0f, 0.42f, 0.13f), Red);
 
         private static Sprite Pill()
         {

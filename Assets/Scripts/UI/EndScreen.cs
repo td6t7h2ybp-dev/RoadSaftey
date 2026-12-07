@@ -84,6 +84,8 @@ namespace RoadSafety.UI
             FillList(source);
             FillBadges();
             message.text = ArabicText.Fix(Encouragement(source));
+            spoken.Insert(0, Encouragement(source));
+            GameMessages.Speak(spoken.ToArray()); // US 5.1: the end screen is read aloud
             UIKit.SetVisible(group, true);
             Time.timeScale = 0f;
             StartCoroutine(UIKit.Animate(0.45f, k =>
@@ -92,6 +94,8 @@ namespace RoadSafety.UI
                 content.localScale = Vector3.one * Mathf.Lerp(0.85f, 1f, UIKit.EaseOutBack(k));
             }));
         }
+
+        private readonly List<string> spoken = new List<string>();
 
         private static string Encouragement(ProgressionManager source)
         {
@@ -108,6 +112,7 @@ namespace RoadSafety.UI
                 Destroy(list.GetChild(i).gameObject);
 
             var lines = new List<KeyValuePair<string, bool>>();
+            spoken.Clear();
             if (source.GoodActions.Count > 0)
             {
                 lines.Add(new KeyValuePair<string, bool>("ما فعلته جيّدًا:", true));
@@ -123,6 +128,7 @@ namespace RoadSafety.UI
             if (lines.Count == 0)
                 lines.Add(new KeyValuePair<string, bool>("قُد بهدوء واجمع النجوم!", true));
 
+            foreach (KeyValuePair<string, bool> l in lines) spoken.Add(l.Key);
             Sprite check = UIKit.LoadSprite("icon_check");
             Sprite watch = UIKit.LoadSprite("icon_watch");
             int shown = Mathf.Min(lines.Count, MaxLines + 2);

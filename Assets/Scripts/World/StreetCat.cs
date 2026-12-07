@@ -1,3 +1,4 @@
+using RoadSafety.Core;
 using UnityEngine;
 using RoadSafety.AI;
 
@@ -35,7 +36,7 @@ namespace RoadSafety.World
         private void Update()
         {
             if (bdTree == null) bdTree = GetComponent<BehaviorDesigner.Runtime.BehaviorTree>();
-            BDBridge.Tick(bdTree);
+            GameManager.MiseAJourUtilitaire(bdTree); // mise à jour utilitaire par le GameManager
             if (tail != null)
                 tail.localRotation = Quaternion.Euler(-20f + Mathf.Sin((Time.time + phase) * 2.2f) * 10f, Mathf.Sin((Time.time + phase) * 1.3f) * 30f, 0f);
         }
@@ -48,7 +49,8 @@ namespace RoadSafety.World
 
         public NodeState Dash()
         {
-            Vector3 wall = new Vector3(Mathf.Sign(pathA.x) * 10.3f, transform.position.y, transform.position.z);
+            // pathA / pathB are road coordinates: dash to the wall on the cat's side of the street
+            Vector3 wall = new Vector3(Mathf.Sign(pathA.x) * 10.3f, 0f, RoadSafety.World.RoadPath.Z(transform.position));
             Walk(wall, speed * 4f, 18f);
             bored = 0f;
             busyUntil = 0f;
@@ -60,8 +62,8 @@ namespace RoadSafety.World
             bored = Mathf.Clamp01(bored + Time.deltaTime * 0.05f);
             sleepy = Mathf.Clamp01(sleepy + Time.deltaTime * 0.015f);
             Vector3 goal = dir > 0 ? pathB : pathA;
-            goal.y = transform.position.y;
-            if (Vector3.Distance(transform.position, goal) < 0.2f) dir = -dir;
+            Vector3 here = RoadSafety.World.RoadPath.ToRoad(transform.position);
+            if (new Vector2(here.x - goal.x, here.z - goal.z).magnitude < 0.2f) dir = -dir;
             Walk(goal, speed, 10f);
             return NodeState.Running;
         }
@@ -83,13 +85,8 @@ namespace RoadSafety.World
 
         private void Walk(Vector3 goal, float v, float bobRate)
         {
-            Vector3 to = goal - transform.position;
-            to.y = 0f;
-            if (to.sqrMagnitude > 0.0004f)
-            {
-                transform.position += Vector3.ClampMagnitude(to, v * Time.deltaTime);
+            if (!RoadSafety.World.RoadPath.StepTowards(transform, goal, v * Time.deltaTime, out Vector3 to, 0.02f) && to.sqrMagnitude > 1e-8f)
                 transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(to), Time.deltaTime * 8f);
-            }
             Pose(Mathf.Abs(Mathf.Sin(Time.time * bobRate)) * 0.02f, 0f, 0f);
         }
 
