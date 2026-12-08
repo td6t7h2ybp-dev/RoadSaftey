@@ -48,9 +48,6 @@ namespace RoadSafety.Player
                 return;
             if (collision.collider.GetComponentInParent<Boundary>() != null)
                 return; // the edge of the road only stops the car
-            string hit = collision.collider.name;
-            if (hit.StartsWith("Sidewalk") || hit.StartsWith("SideSidewalk") || hit.StartsWith("Trottoir"))
-                return; // touching a kerb while turning only stops the car, like the edge of the road
             if (collision.contactCount == 0)
                 return;
 
@@ -75,18 +72,7 @@ namespace RoadSafety.Player
                 return; // a kid walking into a stopped car is not a crash
             Pedestrian pedestrian = other.GetComponentInParent<Pedestrian>();
             if (pedestrian == null)
-            {
-                // a person of the street (TrafficStreets gives them a body): the car stops, it never drives through people
-                if (other.GetComponent<RoadSafety.World.NpcBody>() == null)
-                    return;
-                if (Mathf.Abs(RoadPath.X(other.transform.position)) > 5f)
-                    return; // someone on the pavement: the car only brushes past
-
-                nextAllowed = Time.time + cooldown;
-                Debug.Log($"[CrashFeedback] Bumped into {other.name} ({Mathf.Abs(car.Speed):0.0} m/s).");
-                StartCoroutine(Bump(Lines.HitPedestrian));
                 return;
-            }
 
             nextAllowed = Time.time + cooldown;
             Debug.Log($"[CrashFeedback] Bumped into {other.name} ({Mathf.Abs(car.Speed):0.0} m/s).");
@@ -94,7 +80,7 @@ namespace RoadSafety.Player
             StartCoroutine(Bump());
         }
 
-        private IEnumerator Bump(string line = null)
+        private IEnumerator Bump()
         {
             car.Bounce(2.5f);
             if (DriverControls.Instance != null)
@@ -103,7 +89,7 @@ namespace RoadSafety.Player
                 ProgressionManager.Instance.RemoveStar(Mistake.Collision);
             if (GameManager.Instance != null)
                 GameManager.Instance.TakeDamage(healthDamage);
-            GameMessages.Say(line ?? Lines.Collision);
+            GameMessages.Say(Lines.Collision);
 
             GameObject dizzy = MakeDizzyStars();
             if (model != null)

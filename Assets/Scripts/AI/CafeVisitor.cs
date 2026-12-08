@@ -1,4 +1,3 @@
-using RoadSafety.Core;
 using UnityEngine;
 using RoadSafety.Player;
 
@@ -57,7 +56,7 @@ namespace RoadSafety.AI
                 controls.Honked += OnHonk;
             }
             if (bdTree == null) bdTree = GetComponent<BehaviorDesigner.Runtime.BehaviorTree>();
-            GameManager.MiseAJourUtilitaire(bdTree); // mise à jour utilitaire par le GameManager
+            BDBridge.Tick(bdTree);
         }
 
         private void OnHonk()
@@ -76,10 +75,6 @@ namespace RoadSafety.AI
         public bool IsLeaving() => stage == Stage.Leaving;
         public bool WantsCoffee() => stage == Stage.GoingIn || thirst >= 1f;
         public float LookUtility() => Time.time < stageUntil ? 1f : curiosity;
-        public float Thirst => thirst;
-        public float StageLeft => Mathf.Max(0f, stageUntil - Time.time);
-        public float WaveLeft => Mathf.Max(0f, waveUntil - Time.time);
-        public bool IsOutside() => stage == Stage.Outside;
 
         public NodeState Wave()
         {
@@ -106,8 +101,7 @@ namespace RoadSafety.AI
             curiosity = 0f;
             StandStill();
             // turn towards the shops and look around
-            Face(transform.position + RoadSafety.World.RoadPath.DirectionToWorld(transform.position,
-                new Vector3(Mathf.Sign(door.x), 0f, Mathf.Sin(Time.time * 0.8f + offset))), 2f);
+            Face(transform.position + new Vector3(Mathf.Sign(door.x), 0f, Mathf.Sin(Time.time * 0.8f + offset)), 2f);
             SetLimb(armR, 0f, 0f);
             SetLimb(armL, 0f, 0f);
             return NodeState.Running;
@@ -117,7 +111,7 @@ namespace RoadSafety.AI
         {
             stage = Stage.GoingIn;
             // first to the door, then through it
-            Vector3 target = Flat(RoadSafety.World.RoadPath.ToRoad(transform.position) - door).magnitude > 0.3f && !PastDoor() ? door : inside;
+            Vector3 target = Flat(transform.position - door).magnitude > 0.3f && !PastDoor() ? door : inside;
             if (MoveTo(target, walkSpeed) && target == inside)
             {
                 stage = Stage.Inside;
@@ -150,18 +144,19 @@ namespace RoadSafety.AI
 
         // ---------- helpers ----------
 
-        // door, inside, strollA / strollB are road coordinates (they follow the bends of the street)
-        private bool PastDoor() => Mathf.Abs(RoadSafety.World.RoadPath.X(transform.position)) > Mathf.Abs(door.x) + 0.2f;
+        private bool PastDoor() => Mathf.Abs(transform.position.x) > Mathf.Abs(door.x) + 0.2f;
 
         private static Vector3 Flat(Vector3 v) { v.y = 0f; return v; }
 
         private bool MoveTo(Vector3 target, float speed)
         {
-            if (RoadSafety.World.RoadPath.StepTowards(transform, target, speed * Time.deltaTime, out Vector3 to, 0.15f))
+            Vector3 to = Flat(target - transform.position);
+            if (to.magnitude < 0.15f)
             {
                 StandStill();
                 return true;
             }
+            transform.position += Vector3.ClampMagnitude(to, speed * Time.deltaTime);
             Face(transform.position + to, 6f);
             walkPhase += Time.deltaTime * speed * 5f;
             float swing = Mathf.Sin(walkPhase) * 28f;

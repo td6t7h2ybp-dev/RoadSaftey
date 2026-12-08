@@ -68,31 +68,6 @@ namespace RoadSafety.World
             return NodeState.Running;
         }
 
-        // ---- used by the utility tasks of BT_TrafficLight ----
-
-        /// <summary>Seconds spent in the current phase.</summary>
-        public float PhaseTime => timer;
-
-        /// <summary>Planned length (s) of the current phase.</summary>
-        public float PhaseDuration => Duration(phase);
-
-        /// <summary>Keeps the current colours one more tick (counts the time).</summary>
-        public NodeState KeepPhase()
-        {
-            timer += Time.deltaTime;
-            return NodeState.Running;
-        }
-
-        /// <summary>Moves to the next phase (green -> amber -> all red -> side green -> ...).</summary>
-        public NodeState NextPhase()
-        {
-            SetPhase((phase + 1) % 6);
-            return NodeState.Success;
-        }
-
-        /// <summary>True in the two all-red phases (2 and 5), when nobody may drive.</summary>
-        public bool AllRed => phase == 2 || phase == 5;
-
         public LightColor Main { get; private set; } = LightColor.Green;
         public LightColor Side { get; private set; } = LightColor.Red;
 
@@ -170,7 +145,7 @@ namespace RoadSafety.World
         private void Update()
         {
             if (bdTree == null) bdTree = GetComponent<BehaviorDesigner.Runtime.BehaviorTree>();
-            GameManager.MiseAJourUtilitaire(bdTree); // mise à jour utilitaire par le GameManager
+            BDBridge.Tick(bdTree); // Behavior Designer runs the cycle
         }
 
         private void SetPhase(int p)

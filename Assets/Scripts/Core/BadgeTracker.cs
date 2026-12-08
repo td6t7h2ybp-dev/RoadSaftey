@@ -6,7 +6,7 @@ namespace RoadSafety.Core
     /// Watches the stars and the end of the level and unlocks the badges (US 3.2):
     ///   seatbelt / red light / pedestrians / ball → the badge of that scenario;
     ///   10 stars in total → "جامع النجوم"; a level without mistakes → "بطل السلامة".
-    /// Lives in the scene under _Managers.
+    /// Added automatically by GameplayBootstrap.
     /// </summary>
     public class BadgeTracker : MonoBehaviour
     {

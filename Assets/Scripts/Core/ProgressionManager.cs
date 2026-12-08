@@ -17,7 +17,7 @@ namespace RoadSafety.Core
     ///     ProgressionManager.Instance.LoseHeart(Mistake.RanRedLight);          // one try lost
     /// </code>
     /// The HUD only LISTENS to the events. One ProgressionManager is added automatically
-    /// to every scene that has a GameManager (scene object under _Managers).
+    /// to every scene that has a GameManager (see GameplayBootstrap).
     /// </summary>
     [DefaultExecutionOrder(-90)]
     public class ProgressionManager : MonoBehaviour
@@ -198,6 +198,5 @@ namespace RoadSafety.Core
         public const string Collision = "اصطدمت بشيء";
         public const string RanRedLight = "لم تتوقف عند الضوء الأحمر";
         public const string DidNotLetPedestriansCross = "لم تترك المشاة يعبرون";
-        public const string HitPedestrian = "كدت تصدم شخصًا";
     }
 }
