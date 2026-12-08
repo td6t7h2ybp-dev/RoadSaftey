@@ -39,14 +39,6 @@ namespace RoadSafety.Player
         private static readonly Vector3 TongueRest = new Vector3(-0.64f, 1.36f, -0.1f);    // hanging by the left door
         private const float BeltLength = 1.25f;
 
-        [Header("Real cabin (Sketchfab)")]
-        [SerializeField] private float cabinYaw = 0f;
-        [SerializeField] private float cabinWidth = 1.7f;
-        [SerializeField] private float cabinFloor = 0.3f;
-        [SerializeField] private float cabinZ = 0f;
-        [Tooltip("Replace the game's own rounded dashboard by the Sketchfab car interior.")]
-        [SerializeField] private bool useRealCabin = false;
-
         [Header("Seatbelt (US 1.3)")]
         [Tooltip("Metres between the tongue and the buckle for it to click in.")]
         [SerializeField, Min(0.02f)] private float snapDistance = 0.1f;
@@ -95,7 +87,7 @@ namespace RoadSafety.Player
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics() => Current = null;
 
-        /// <summary>Adds the interior to the player's car if it has none (the GameManager calls it).</summary>
+        /// <summary>Adds the interior to the player's car if it has none (GameplayBootstrap calls it).</summary>
         public static CarInterior Ensure()
         {
             CarController playerCar = CarController.Player != null ? CarController.Player : FindAnyObjectByType<CarController>();
@@ -183,7 +175,7 @@ namespace RoadSafety.Player
             Material seat = CockpitKit.Mat("Seat", new Color(0.5f, 0.47f, 0.48f));
             Material floor = CockpitKit.Mat("Floor", new Color(0.22f, 0.2f, 0.22f));
             Material wheel = CockpitKit.Mat("Wheel", new Color(0.12f, 0.11f, 0.13f), 0.35f);
-            Material strap = CockpitKit.Mat("Strap", new Color(0.2f, 0.21f, 0.23f), 0.15f);
+            Material strap = CockpitKit.Mat("Strap", new Color(0.13f, 0.13f, 0.16f));
             Material metal = CockpitKit.Mat("Metal", new Color(0.82f, 0.83f, 0.88f), 0.6f);
             Material mirror = CockpitKit.Mat("Mirror", new Color(0.86f, 0.78f, 0.82f), 0.9f);
             Material skin = CockpitKit.Mat("Skin", new Color(0.93f, 0.68f, 0.5f));
@@ -326,35 +318,6 @@ namespace RoadSafety.Player
                 Transform spoke = CockpitKit.Part(PrimitiveType.Cube, "Spoke", wheelSpin, Vector3.zero, Vector3.one, wheel);
                 Vector3 end = new Vector3(Mathf.Cos(a * Mathf.Deg2Rad), Mathf.Sin(a * Mathf.Deg2Rad), 0f) * WheelRadius;
                 CockpitKit.Stretch(spoke, Vector3.zero, end, a == 270f ? 0.045f : 0.06f, 0.02f);
-            }
-
-            // a real car interior (Sketchfab "Car interior" by Gerhald, CC-BY) replaces the box dashboard, seats and doors
-            var realCabin = useRealCabin ? Resources.Load<GameObject>("Models/Sketchfab/sf_interior") : null; // off: the game's own rounded dashboard
-            if (realCabin != null)
-            {
-                foreach (Renderer r in root.GetComponentsInChildren<Renderer>(true))
-                    if (!r.transform.IsChildOf(wheelTilt) && r.name != "Column") r.enabled = false;
-                var cab = Instantiate(realCabin, root, false);
-                cab.name = "RealCabin";
-                cab.transform.localRotation = Quaternion.Euler(0f, cabinYaw, 0f);
-                foreach (Collider c in cab.GetComponentsInChildren<Collider>(true)) Destroy(c);
-                Bounds bb = new Bounds(); bool first = true;
-                foreach (Renderer r in cab.GetComponentsInChildren<Renderer>(true))
-                {
-                    Bounds wb = r.bounds;
-                    foreach (Vector3 c in new[] { wb.min, wb.max, new Vector3(wb.min.x, wb.min.y, wb.max.z), new Vector3(wb.max.x, wb.max.y, wb.min.z) })
-                    {
-                        Vector3 l = root.InverseTransformPoint(c);
-                        if (first) { bb = new Bounds(l, Vector3.zero); first = false; } else bb.Encapsulate(l);
-                    }
-                }
-                if (!first && bb.size.x > 0.01f)
-                {
-                    float k = cabinWidth / bb.size.x;
-                    cab.transform.localScale *= k;
-                    Vector3 centre = bb.center * k, min = bb.min * k;
-                    cab.transform.localPosition = new Vector3(-centre.x, cabinFloor - min.y, cabinZ - centre.z);
-                }
             }
 
             // the driver: the child's own body; only the bare arms and hands are seen

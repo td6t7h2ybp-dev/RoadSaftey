@@ -1,4 +1,3 @@
-using RoadSafety.Core;
 using System.Collections.Generic;
 using UnityEngine;
 using RoadSafety.AI;
@@ -43,7 +42,7 @@ namespace RoadSafety.World
         {
             if (birds.Count == 0) return;
             if (bdTree == null) bdTree = GetComponent<BehaviorDesigner.Runtime.BehaviorTree>();
-            GameManager.MiseAJourUtilitaire(bdTree); // mise à jour utilitaire par le GameManager
+            BDBridge.Tick(bdTree);
         }
 
         // ---------- questions and utilities used by the Behavior Designer tasks ----------
@@ -57,7 +56,7 @@ namespace RoadSafety.World
         {
             flying = true;
             flyTime = 0f;
-            landing = transform.position + RoadSafety.World.RoadPath.Forward(transform.position) * Random.Range(18f, 30f);
+            landing = transform.position + new Vector3(0f, 0f, Random.Range(18f, 30f));
             foreach (P p in birds) p.vel = new Vector3(Random.Range(-1f, 1f), Random.Range(3f, 5f), Random.Range(1f, 3f));
             return NodeState.Success;
         }

@@ -52,7 +52,6 @@ namespace RoadSafety.AI.BehaviorDesignerTasks
     // ===================================================================== other cars
 
     [TaskCategory("Custom/Other cars")]
-    [TaskName("Obstacle devant ?")]
     [TaskDescription("Something in front (car, child, ball)?")]
     public class ObstacleAhead : AgentConditional<NpcCar>
     {
@@ -67,7 +66,6 @@ namespace RoadSafety.AI.BehaviorDesignerTasks
     }
 
     [TaskCategory("Custom/Other cars")]
-    [TaskName("Freiner derrière l'obstacle")]
     [TaskDescription("Brakes behind the obstacle.")]
     public class BrakeBehindObstacle : AgentAction<NpcCar>
     {
@@ -86,15 +84,15 @@ namespace RoadSafety.AI.BehaviorDesignerTasks
     public class Cruise : AgentAction<NpcCar>
     {
         public SharedFloat utility = 0.6f;
-        public override float GetUtility() => UtilityFunctions.Score(agent, FriendlyName, utility.Value);
+        public override float GetUtility() => utility.Value;
         public override TaskStatus OnUpdate() => Status.Of(agent.Cruise());
     }
 
     [TaskCategory("Custom/Other cars")]
-    [TaskDescription("Utility: logistic curve of the distance to the next crossing or light (0 at 25 m, 0.5 at 12 m, 1 at the line). Slows down.")]
+    [TaskDescription("Utility: grows from 0 to 1 when a crossing or a light is 25 m → 0 m ahead. Slows down.")]
     public class SlowDown : AgentAction<NpcCar>
     {
-        public override float GetUtility() => agent != null ? UtilityFunctions.Score(agent, FriendlyName, agent.SlowDownUtility()) : 0f;
+        public override float GetUtility() => agent != null ? Mathf.Clamp01(agent.SlowDownUtility()) : 0f;
         public override TaskStatus OnUpdate() => Status.Of(agent.SlowDown());
     }
 
@@ -237,39 +235,11 @@ namespace RoadSafety.AI.BehaviorDesignerTasks
     }
 
     [TaskCategory("Custom/Townspeople")]
-    [TaskDescription("Success if this townsperson walks the pavement and crosses at the traffic lights.")]
-    public class IsCrosser : AgentConditional<Townsperson>
-    {
-        public override TaskStatus OnUpdate() => Status.Of(agent.IsCrosser());
-    }
-
-    [TaskCategory("Custom/Townspeople")]
-    [TaskDescription("Success if standing at the kerb with the zebra crossing next and the cars still have green or amber.")]
-    public class AtKerbCarsGreen : AgentConditional<Townsperson>
-    {
-        public override TaskStatus OnUpdate() => Status.Of(agent.WaitingAtKerb());
-    }
-
-    [TaskCategory("Custom/Townspeople")]
-    [TaskDescription("Waits on the kerb, looking at the light, until the cars have a red light.")]
-    public class WaitForRedForCars : AgentAction<Townsperson>
-    {
-        public override TaskStatus OnUpdate() => Status.Of(agent.WaitForGreenMan());
-    }
-
-    [TaskCategory("Custom/Townspeople")]
-    [TaskDescription("Walks to the next point: along the pavement, or over the zebra crossing (only reached when the cars have red).")]
-    public class WalkAndCross : AgentAction<Townsperson>
-    {
-        public override TaskStatus OnUpdate() => Status.Of(agent.CrossAtLights());
-    }
-
-    [TaskCategory("Custom/Townspeople")]
     [TaskDescription("Utility: constant. Walks on along the pavement.")]
     public class WalkOn : AgentAction<Townsperson>
     {
         public SharedFloat utility = 0.35f;
-        public override float GetUtility() => UtilityFunctions.Score(agent, FriendlyName, utility.Value);
+        public override float GetUtility() => utility.Value;
         public override TaskStatus OnUpdate() => Status.Of(agent.Walk());
     }
 
@@ -277,7 +247,7 @@ namespace RoadSafety.AI.BehaviorDesignerTasks
     [TaskDescription("Utility: how sociable they are, if a neighbour is near. Greets the neighbour.")]
     public class GreetNeighbour : AgentAction<Townsperson>
     {
-        public override float GetUtility() => agent != null ? UtilityFunctions.Score(agent, FriendlyName, agent.GreetUtility()) : 0f;
+        public override float GetUtility() => agent != null ? Mathf.Clamp01(agent.GreetUtility()) : 0f;
         public override TaskStatus OnUpdate() => Status.Of(agent.StartChat());
     }
 
@@ -285,7 +255,7 @@ namespace RoadSafety.AI.BehaviorDesignerTasks
     [TaskDescription("Utility: how tired they are (1 while resting). Rests a moment.")]
     public class RestAMoment : AgentAction<Townsperson>
     {
-        public override float GetUtility() => agent != null ? UtilityFunctions.Score(agent, FriendlyName, agent.RestUtility()) : 0f;
+        public override float GetUtility() => agent != null ? Mathf.Clamp01(agent.RestUtility()) : 0f;
         public override TaskStatus OnUpdate() => Status.Of(agent.Rest());
     }
 
@@ -309,7 +279,6 @@ namespace RoadSafety.AI.BehaviorDesignerTasks
     [TaskDescription("Repairs the car.")]
     public class RepairCar : AgentAction<PlayerActions>
     {
-        public override float GetUtility() => agent != null ? UtilityFunctions.Score(agent, FriendlyName, agent.HealthLow() ? 0.95f : 0f) : 0f;
         public override TaskStatus OnUpdate() => Status.Of(agent.Repair());
     }
 
@@ -317,14 +286,13 @@ namespace RoadSafety.AI.BehaviorDesignerTasks
     [TaskDescription("Rests.")]
     public class RestDriver : AgentAction<PlayerActions>
     {
-        public override float GetUtility() => agent != null ? UtilityFunctions.Score(agent, FriendlyName, agent.StaminaLow() ? 0.9f : 0f) : 0f;
         public override TaskStatus OnUpdate() => Status.Of(agent.Rest());
     }
 
     public abstract class PlayerUtilityAction : AgentAction<PlayerActions>
     {
         protected abstract float Score();
-        public override float GetUtility() => agent != null ? UtilityFunctions.Score(agent, FriendlyName, Score()) : 0f;
+        public override float GetUtility() => agent != null ? Mathf.Clamp01(Score()) : 0f;
         public override void OnStart()
         {
             if (agent != null) agent.NoteChoice(FriendlyName, GetUtility());
@@ -403,7 +371,7 @@ namespace RoadSafety.AI.BehaviorDesignerTasks
     public class VisitorStroll : AgentAction<CafeVisitor>
     {
         public SharedFloat utility = 0.35f;
-        public override float GetUtility() => UtilityFunctions.Score(agent, FriendlyName, utility.Value);
+        public override float GetUtility() => utility.Value;
         public override TaskStatus OnUpdate() => Status.Of(agent.Stroll());
     }
 
@@ -411,7 +379,7 @@ namespace RoadSafety.AI.BehaviorDesignerTasks
     [TaskDescription("Utility: curiosity (1 while looking). Looks at the shops.")]
     public class LookAtShops : AgentAction<CafeVisitor>
     {
-        public override float GetUtility() => agent != null ? UtilityFunctions.Score(agent, FriendlyName, agent.LookUtility()) : 0f;
+        public override float GetUtility() => agent != null ? Mathf.Clamp01(agent.LookUtility()) : 0f;
         public override TaskStatus OnUpdate() => Status.Of(agent.LookAround());
     }
 
@@ -438,7 +406,7 @@ namespace RoadSafety.AI.BehaviorDesignerTasks
     public class PigeonsPeck : AgentAction<PigeonFlock>
     {
         public SharedFloat utility = 0.5f;
-        public override float GetUtility() => UtilityFunctions.Score(agent, FriendlyName, utility.Value);
+        public override float GetUtility() => utility.Value;
         public override TaskStatus OnUpdate() => Status.Of(agent.Peck());
     }
 
@@ -446,7 +414,7 @@ namespace RoadSafety.AI.BehaviorDesignerTasks
     [TaskDescription("Utility: wish to hop. Hops around.")]
     public class PigeonsHop : AgentAction<PigeonFlock>
     {
-        public override float GetUtility() => agent != null ? UtilityFunctions.Score(agent, FriendlyName, agent.HopWish) : 0f;
+        public override float GetUtility() => agent != null ? Mathf.Clamp01(agent.HopWish) : 0f;
         public override TaskStatus OnUpdate() => Status.Of(agent.Hop());
     }
 
@@ -454,7 +422,7 @@ namespace RoadSafety.AI.BehaviorDesignerTasks
     [TaskDescription("Utility: tiredness. Rests.")]
     public class PigeonsRest : AgentAction<PigeonFlock>
     {
-        public override float GetUtility() => agent != null ? UtilityFunctions.Score(agent, FriendlyName, agent.Tired) : 0f;
+        public override float GetUtility() => agent != null ? Mathf.Clamp01(agent.Tired) : 0f;
         public override TaskStatus OnUpdate() => Status.Of(agent.Rest());
     }
 
@@ -473,7 +441,7 @@ namespace RoadSafety.AI.BehaviorDesignerTasks
     public class CatStroll : AgentAction<StreetCat>
     {
         public SharedFloat utility = 0.4f;
-        public override float GetUtility() => UtilityFunctions.Score(agent, FriendlyName, utility.Value);
+        public override float GetUtility() => utility.Value;
         public override TaskStatus OnUpdate() => Status.Of(agent.Stroll());
     }
 
@@ -481,7 +449,7 @@ namespace RoadSafety.AI.BehaviorDesignerTasks
     [TaskDescription("Utility: boredom (1 while washing). Sits and washes.")]
     public class CatWash : AgentAction<StreetCat>
     {
-        public override float GetUtility() => agent != null ? UtilityFunctions.Score(agent, FriendlyName, agent.WashUtility()) : 0f;
+        public override float GetUtility() => agent != null ? Mathf.Clamp01(agent.WashUtility()) : 0f;
         public override TaskStatus OnUpdate() => Status.Of(agent.Wash());
     }
 
@@ -489,7 +457,7 @@ namespace RoadSafety.AI.BehaviorDesignerTasks
     [TaskDescription("Utility: sleepiness. Naps in the sun.")]
     public class CatNap : AgentAction<StreetCat>
     {
-        public override float GetUtility() => agent != null ? UtilityFunctions.Score(agent, FriendlyName, agent.NapUtility()) : 0f;
+        public override float GetUtility() => agent != null ? Mathf.Clamp01(agent.NapUtility()) : 0f;
         public override TaskStatus OnUpdate() => Status.Of(agent.Nap());
     }
 
@@ -500,7 +468,7 @@ namespace RoadSafety.AI.BehaviorDesignerTasks
     public class GullGlide : AgentAction<Gull>
     {
         public SharedFloat utility = 0.5f;
-        public override float GetUtility() => UtilityFunctions.Score(agent, FriendlyName, utility.Value);
+        public override float GetUtility() => utility.Value;
         public override TaskStatus OnUpdate() => Status.Of(agent.Glide());
     }
 
@@ -508,7 +476,7 @@ namespace RoadSafety.AI.BehaviorDesignerTasks
     [TaskDescription("Utility: 0.9 now and then. Flaps to climb.")]
     public class GullFlap : AgentAction<Gull>
     {
-        public override float GetUtility() => agent != null ? UtilityFunctions.Score(agent, FriendlyName, agent.FlapUtility()) : 0f;
+        public override float GetUtility() => agent != null ? Mathf.Clamp01(agent.FlapUtility()) : 0f;
         public override TaskStatus OnUpdate() => Status.Of(agent.Flap());
     }
 }

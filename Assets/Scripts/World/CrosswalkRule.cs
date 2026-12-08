@@ -87,7 +87,7 @@ namespace RoadSafety.World
                 return;
             if (ProgressionManager.Instance != null)
                 ProgressionManager.Instance.AddStarOnce("pedestrian", GoodAction.LetPedestriansCross);
-            GameMessages.SayFrom(pedestrian.transform, Lines.PedestrianThanks); // the child who crossed thanks the driver
+            GameMessages.Say(Lines.PedestrianThanks);
         }
 
         /// <summary>The pedestrian asks: have all the cars near the crossing stopped (or passed)?</summary>

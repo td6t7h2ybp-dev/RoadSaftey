@@ -31,20 +31,8 @@ namespace RoadSafety.Player
         [Tooltip("Lets the car turn a little when Go is held but the car is blocked.")]
         [SerializeField, Range(0f, 1f)] private float minTurnFactor = 0.35f;
 
-        [Header("Stay on the road")]
-        [Tooltip("The car follows the winding road by itself: the green button is enough to drive. The arrows only move it sideways inside the road.")]
-        [SerializeField] private bool followRoad = true;
-        [Tooltip("Furthest the centre of the car may go from the centre line (m). The road is about 10 m wide.")]
-        [SerializeField, Min(0.5f)] private float maxOffset = 3.4f;
-        [Tooltip("Where the car drives across the road at the start (m from the centre line, right lane = +2.5).")]
-        [SerializeField] private float startLane = 2.5f;
-        [Tooltip("How fast the arrows move the car sideways (m/s).")]
-        [SerializeField, Min(0.1f)] private float sideSpeed = 2.5f;
-
         private Rigidbody body;
         private float speed;
-        private float targetX;
-        private bool targetSet;
 
         /// <summary>The player's car in the current scene.</summary>
         public static CarController Player { get; private set; }
@@ -102,49 +90,14 @@ namespace RoadSafety.Player
             float turnFactor = Mathf.Clamp01(Mathf.Abs(speed) / fullTurnSpeed);
             if (throttle > 0f)
                 turnFactor = Mathf.Max(turnFactor, minTurnFactor);
-            RoadPath road = followRoad ? RoadPath.Active : null;
-            if (road != null)
-                FollowRoad(road, steer, turnFactor, dt);
-            else
-            {
-                float yaw = steer * maxTurnRate * turnFactor * dt * (speed < 0f ? -1f : 1f);
-                if (Mathf.Abs(yaw) > 0.0001f)
-                    body.MoveRotation(body.rotation * Quaternion.Euler(0f, yaw, 0f));
-            }
+            float yaw = steer * maxTurnRate * turnFactor * dt * (speed < 0f ? -1f : 1f);
+            if (Mathf.Abs(yaw) > 0.0001f)
+                body.MoveRotation(body.rotation * Quaternion.Euler(0f, yaw, 0f));
 
             Vector3 velocity = transform.forward * speed;
             velocity.y = body.linearVelocity.y;
             body.linearVelocity = velocity;
             body.angularVelocity = Vector3.zero;
-        }
-
-        /// <summary>
-        /// Keeps the car on the winding road: it turns with the road by itself, the arrows choose
-        /// where it drives across the road (never past the edges).
-        /// </summary>
-        private void FollowRoad(RoadPath road, float steer, float turnFactor, float dt)
-        {
-            Vector3 here = road.ToRoadPoint(body.position);
-            if (!targetSet) { targetX = Mathf.Clamp(startLane, -maxOffset, maxOffset); targetSet = true; }
-            targetX = Mathf.Clamp(targetX + steer * sideSpeed * dt, -maxOffset, maxOffset);
-
-            // gently push the car back if it ever ends up past the edge (bump, bounce)
-            if (Mathf.Abs(here.x) > maxOffset + 0.3f)
-            {
-                Vector3 back = road.ToWorldPoint(new Vector3(Mathf.Sign(here.x) * (maxOffset + 0.3f), 0f, here.z));
-                back.y = body.position.y;
-                body.MovePosition(Vector3.Lerp(body.position, back, 0.25f));
-            }
-
-            if (speed < 0.05f && speed > -0.05f)
-                return;
-            float ahead = Mathf.Max(4f, Mathf.Abs(speed) * 0.9f);
-            float roadYaw = road.RotationAt(here.z + (speed >= 0f ? ahead : -ahead)).eulerAngles.y;
-            float toLine = Mathf.Atan2(targetX - here.x, ahead) * Mathf.Rad2Deg * (speed >= 0f ? 1f : -1f);
-            float wantYaw = roadYaw + Mathf.Clamp(toLine, -30f, 30f);
-            float rate = maxTurnRate * 1.6f * Mathf.Max(turnFactor, 0.2f);
-            float newYaw = Mathf.MoveTowardsAngle(body.rotation.eulerAngles.y, wantYaw, rate * dt);
-            body.MoveRotation(Quaternion.Euler(0f, newYaw, 0f));
         }
     }
 }

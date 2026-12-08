@@ -87,7 +87,7 @@ namespace RoadSafety.Player
                 return;
             timer = 0f;
             if (bdTree == null) bdTree = GetComponent<BehaviorDesigner.Runtime.BehaviorTree>();
-            GameManager.MiseAJourUtilitaire(bdTree); // mise à jour utilitaire par le GameManager
+            BDBridge.Tick(bdTree); // Behavior Designer runs the tree
         }
 
         // after TouchButton.Update, so the pulse is not smoothed away
@@ -127,7 +127,7 @@ namespace RoadSafety.Player
         private bool Ahead(Component rule)
         {
             if (rule == null || car == null) return false;
-            float dz = RoadSafety.World.RoadPath.Z(rule.transform.position) - RoadSafety.World.RoadPath.Z(car.transform.position);
+            float dz = rule.transform.position.z - car.transform.position.z;
             return dz > -2f && dz < LookAhead;
         }
 
