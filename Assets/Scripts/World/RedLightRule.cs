@@ -6,7 +6,7 @@ namespace RoadSafety.World
 {
     /// <summary>
     /// US 2.1, for the player's car at one traffic light:
-    ///   - when the car comes near, the light turns amber then red;
+    ///   - the light cycles on its own (it does not wait for the player);
     ///   - stopping before the line while it is red, then leaving on green = good behaviour (+1 star);
     ///   - crossing the line while it is red = mistake (one heart lost + voice message).
     /// </summary>
@@ -23,7 +23,6 @@ namespace RoadSafety.World
         [SerializeField, Min(2f)] private float warnDistance = 26f;
         [SerializeField, Min(1f)] private float roadHalfWidth = 6f;
 
-        private bool triggered;
         private bool warnedRed;
         private bool waited;
         private bool saidGreen;
@@ -49,11 +48,7 @@ namespace RoadSafety.World
                 return;
             }
 
-            if (!triggered && d > 0f && d < triggerDistance)
-            {
-                triggered = true;
-                trafficLight.TurnRedSoon();
-            }
+            // Le feu tricolore tourne tout seul (il ne dépend pas du joueur).
             if (!warnedRed && d > 0f && d < warnDistance && trafficLight.Main != LightColor.Green)
             {
                 warnedRed = true;

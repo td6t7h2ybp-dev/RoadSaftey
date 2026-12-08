@@ -20,11 +20,11 @@ namespace RoadSafety.UI
     ///   - danger sign when the behaviour tree sees something in front of the car
     ///   - settings (US 4.4), badges (US 3.2) and the end-of-level screen (US 3.3)
     /// The HUD only talks to DriverControls, ProgressionManager and GameMessages; it never
-    /// touches the car. It is built in code by HUDBuilder (no scene editing needed).
+    /// touches the car. It lives in the scene under UI.
     /// </summary>
     public class HUDController : MonoBehaviour
     {
-        /// <summary>Everything the HUD needs on screen. Filled by HUDBuilder.</summary>
+        /// <summary>Everything the HUD needs on screen. Set in the scene.</summary>
         [Serializable]
         public class Refs
         {
@@ -120,7 +120,7 @@ namespace RoadSafety.UI
             game = GameManager.Instance;
             if (controls == null || progression == null)
             {
-                Debug.LogError("[HUD] DriverControls or ProgressionManager is missing. GameplayBootstrap adds them to scenes that have a GameManager.", this);
+                Debug.LogError("[HUD] DriverControls or ProgressionManager is missing. Ils sont dans la scène sous _Managers.", this);
                 enabled = false;
                 return;
             }
@@ -149,6 +149,7 @@ namespace RoadSafety.UI
             progression.LevelEnded += OnLevelEnded;
 
             GameMessages.Said += OnSaid;
+            GameMessages.Spoken += OnSpoken;
             GameMessages.SfxRequested += Play;
             Badges.Unlocked += OnBadgeUnlocked;
             if (game != null)
@@ -175,6 +176,7 @@ namespace RoadSafety.UI
 
         private void OnDestroy()
         {
+            GameMessages.Spoken -= OnSpoken;
             if (controls != null)
             {
                 controls.SeatbeltChanged -= OnSeatbeltChanged;
@@ -200,13 +202,37 @@ namespace RoadSafety.UI
 
         // ---------- Messages (bubble + voice) ----------
 
+        private Coroutine speaking;
+
+        /// <summary>Reads lines aloud one after the other (works while the game is paused).</summary>
+        private void OnSpoken(string[] lines)
+        {
+            if (speaking != null) StopCoroutine(speaking);
+            speaking = StartCoroutine(SpeakLines(lines));
+        }
+
+        private System.Collections.IEnumerator SpeakLines(string[] lines)
+        {
+            foreach (string line in lines)
+            {
+                AudioClip voice = Lines.VoiceFor(line);
+                if (voice == null || ui.voiceSource == null || !AudioPrefs.SfxOn) continue;
+                ui.voiceSource.Stop();
+                ui.voiceSource.clip = voice;
+                ui.voiceSource.Play();
+                yield return new WaitForSecondsRealtime(voice.length + 0.25f);
+            }
+            speaking = null;
+        }
+
         private void OnSaid(string line)
         {
             ShowBubble(line);
             PlayScale(ui.avatar, 1.1f, 0.35f);
             AudioClip voice = Lines.VoiceFor(line);
-            // the friend in the car says it (same recorded voices, from their mouth)
-            if (PassengerFriend.Current != null && PassengerFriend.Current.isActiveAndEnabled)
+            // the friend in the car says it (same recorded voices, from their mouth),
+            // unless a person of the street is the one speaking (their own "thank you")
+            if (GameMessages.Speaker == null && PassengerFriend.Current != null && PassengerFriend.Current.isActiveAndEnabled)
             {
                 PassengerFriend.Current.Say(line, voice);
                 return;

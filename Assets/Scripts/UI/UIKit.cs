@@ -15,10 +15,16 @@ namespace RoadSafety.UI
         public const string SpriteFolder = "HUD/";
         public const string FontPath = "Fonts/BalooBhaijaanRS-Bold";
 
+        // ---- US 5.2 palette (same as the Epic 2 environment, see UI_STYLE_GUIDE.md) ----
+        public static readonly Color SkyBlue = new Color32(110, 195, 240, 255);    // bleu ciel: panels, Go/neutral
+        public static readonly Color AppleGreen = new Color32(130, 205, 60, 255);  // vert pomme: good, confirm
+        public static readonly Color SunYellow = new Color32(255, 205, 40, 255);   // jaune soleil: stars, horn, highlights
+        public static readonly Color SkyBlueDark = new Color32(40, 120, 190, 255); // outlines on light panels
+
         public static readonly Color Navy = new Color32(22, 50, 92, 255);
-        public static readonly Color SoftGreen = new Color32(70, 150, 50, 255);
+        public static readonly Color SoftGreen = new Color32(76, 160, 40, 255); // darker apple green, readable as text
         public static readonly Color SoftOrange = new Color32(214, 110, 40, 255);
-        public static readonly Color Dim = new Color(0.05f, 0.12f, 0.25f, 0.55f);
+        public static readonly Color Dim = new Color(0.16f, 0.47f, 0.75f, 0.55f); // sky-blue veil behind menus
         public static readonly Color LimeWhite = new Color32(250, 247, 238, 245);
 
         public static readonly Vector2 BottomLeft = new Vector2(0f, 0f);

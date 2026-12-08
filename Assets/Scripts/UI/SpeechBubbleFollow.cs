@@ -38,10 +38,13 @@ namespace RoadSafety.UI
             Camera cam = Camera.main;
             PassengerFriend friend = PassengerFriend.Current;
             Vector3 sp = Vector3.zero;
-            bool ok = friend != null && cam != null;
+            Transform street = RoadSafety.Core.GameMessages.Speaker;
+            bool fromStreet = street != null && Time.time < RoadSafety.Core.GameMessages.SpeakerUntil;
+            bool ok = (fromStreet || friend != null) && cam != null;
             if (ok)
             {
-                sp = cam.WorldToScreenPoint(friend.HeadWorld + Vector3.up * 0.1f);
+                Vector3 head = fromStreet ? street.position + Vector3.up * 1.75f : friend.HeadWorld + Vector3.up * 0.1f;
+                sp = cam.WorldToScreenPoint(head);
                 ok = sp.z > 0.05f && sp.x > -50f && sp.x < Screen.width + 50f && sp.y > -50f && sp.y < Screen.height + 50f;
             }
 

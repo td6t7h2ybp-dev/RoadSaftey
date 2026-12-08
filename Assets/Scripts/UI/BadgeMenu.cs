@@ -11,6 +11,8 @@ namespace RoadSafety.UI
     /// </summary>
     public class BadgeMenu : MonoBehaviour
     {
+        public const string TapABadge = "اضغط على شارة لتعرف كيف تربحها";
+
         [SerializeField] private CanvasGroup group;
         [SerializeField] private RectTransform panel;
         [SerializeField] private Image[] icons = new Image[0];
@@ -72,7 +74,8 @@ namespace RoadSafety.UI
         {
             IsOpen = true;
             Refresh();
-            howTo.text = ArabicText.Fix("اضغط على شارة لتعرف كيف تربحها");
+            howTo.text = ArabicText.Fix(TapABadge);
+            GameMessages.Speak(TapABadge);
             UIKit.SetVisible(group, true);
             Time.timeScale = 0f;
             StartCoroutine(UIKit.Animate(0.25f, k => panel.localScale = Vector3.one * Mathf.Lerp(0.7f, 1f, UIKit.EaseOutBack(k))));
@@ -103,6 +106,7 @@ namespace RoadSafety.UI
         {
             string prefix = Badges.IsUnlocked(badge.Id) ? "ربحتها: " : "";
             howTo.text = ArabicText.Fix(prefix + badge.HowTo);
+            GameMessages.Speak(badge.Title, prefix + badge.HowTo);
         }
     }
 }

@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using BDR = BehaviorDesigner.Runtime;
 
 namespace RoadSafety.Core
 {
@@ -15,6 +16,29 @@ namespace RoadSafety.Core
         public const float MaxStamina = 100f;
 
         public static GameManager Instance { get; private set; }
+
+        // ------------------------------------------------------------------ mise à jour utilitaire
+        // Tous les personnages (feu, voitures, piétons, habitants, joueur...) passent par ici pour
+        // faire tourner leur arbre Behavior Designer : Entry -> Sélecteur utilitaire -> options.
+        // À chaque passage, le Sélecteur utilitaire demande le score de chaque option
+        // (UtilityFunctions.Score) et lance celle qui a la plus grande utilité.
+
+        /// <summary>Nombre d'arbres mis à jour pendant cette image (affiché dans l'Inspector).</summary>
+        public static int ArbresCetteImage { get; private set; }
+        private static int derniereImage = -1;
+
+        /// <summary>Mise à jour utilitaire d'un personnage : un passage de son arbre de comportement.</summary>
+        public static void MiseAJourUtilitaire(BDR.BehaviorTree arbre)
+        {
+            if (arbre == null || !arbre.isActiveAndEnabled) return;
+            BDR.BehaviorManager manager = BDR.BehaviorManager.instance;
+            if (manager == null) return;
+            if (manager.UpdateInterval != BDR.UpdateIntervalType.Manual)
+                manager.UpdateInterval = BDR.UpdateIntervalType.Manual; // c'est le GameManager qui fait tourner les arbres
+            if (Time.frameCount != derniereImage) { derniereImage = Time.frameCount; ArbresCetteImage = 0; }
+            ArbresCetteImage++;
+            manager.Tick(arbre);
+        }
 
         [Header("Behaviour-tree variables")]
         [Tooltip("Condition of the player's car. 0 = crashed / game over.")]
@@ -55,6 +79,21 @@ namespace RoadSafety.Core
                 return;
             }
             Instance = this;
+        }
+
+        // Au lancement du niveau : l'ambiance de la rue, la musique, l'intérieur de la voiture
+        // et les habits des personnages (tout le reste est déjà dans la scène Main.unity).
+        private void Start()
+        {
+            Time.timeScale = 1f;
+            MusicPlayer.Ensure();
+            RoadSafety.Player.CarInterior.Ensure();
+            RoadSafety.World.StreetLook.Apply();
+            RoadSafety.AI.RiggedNpc.DressAll();
+            RoadSafety.World.StreetLife.Apply();
+            RoadSafety.World.TrafficStreets.PlaceScenarios(); // the evaluation scenarios stand on the real road
+            RoadSafety.World.TrafficStreets.Apply();      // real streets where the other cars drive, never through houses
+            RoadSafety.World.TrafficStreets.GiveBodies(); // the car bumps into people instead of driving through them
         }
 
         private void OnDestroy()

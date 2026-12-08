@@ -1,3 +1,4 @@
+using RoadSafety.Core;
 using System.Collections.Generic;
 using UnityEngine;
 using RoadSafety.World;
@@ -118,7 +119,7 @@ namespace RoadSafety.AI
             stateTimer += Time.deltaTime;
             moving = false;
             if (bdTree == null) bdTree = GetComponent<BehaviorDesigner.Runtime.BehaviorTree>();
-            BDBridge.Tick(bdTree); // Behavior Designer runs the tree
+            GameManager.MiseAJourUtilitaire(bdTree); // mise à jour utilitaire par le GameManager
             Animate();
         }
 
@@ -142,6 +143,10 @@ namespace RoadSafety.AI
             State == PedestrianState.Waiting && waitTimer >= waitBeforeCrossing && rule != null && rule.IsSafeToCross();
 
         public bool HasCrossed() => State == PedestrianState.Thanking || State == PedestrianState.Leaving;
+        public float WaitTime => waitTimer;
+        public float StateTime => stateTimer;
+        public float Crossed => FractionCrossed();
+        public bool SafeToCross() => rule != null && rule.IsSafeToCross();
 
         public NodeState BeginStepBack() { SetState(PedestrianState.SteppingBack); return NodeState.Running; }
 

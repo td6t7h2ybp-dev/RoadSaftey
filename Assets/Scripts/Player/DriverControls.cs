@@ -17,7 +17,7 @@ namespace RoadSafety.Player
     ///     float steer    = input.Steer;      // -1 (left) .. +1 (right), ramps up while held (US 1.2)
     /// </code>
     /// One DriverControls is added automatically to every scene that has a GameManager
-    /// (see GameplayBootstrap), so read it in Start/Update, not in Awake.
+    /// (scene object under _Managers), so read it in Start/Update, not in Awake.
     /// </summary>
     /// <summary>Everything the child can do (at most 3 at once, e.g. Go + steer + horn).</summary>
     public enum PlayerAction
@@ -71,7 +71,7 @@ namespace RoadSafety.Player
         /// The seatbelt does NOT block the car (US 1.3): the child is free to drive without it, and
         /// the game teaches them instead (voice reminders from the player's tree, no seatbelt star).
         /// </summary>
-        public bool CanDrive => !IsLocked;
+        public bool CanDrive => !IsLocked && SeatbeltOn; // no seatbelt, no driving
 
         /// <summary>True once the child has driven off without the seatbelt in this level: the seatbelt star is lost.</summary>
         public bool DroveWithoutSeatbelt { get; private set; }
@@ -248,12 +248,9 @@ namespace RoadSafety.Player
             float rate = direction != 0 ? 1f / steerRampTime : 1f / steerReturnTime;
             steer = Mathf.MoveTowards(steer, direction, rate * Time.deltaTime);
 
-            if (!SeatbeltOn && !DroveWithoutSeatbelt && Throttle > 0f)
-            {
-                DroveWithoutSeatbelt = true; // free to do it, but the seatbelt star is lost
-                Debug.Log("[DriverControls] The child drove off WITHOUT the seatbelt: no seatbelt star, reminders while driving.");
-                DroveOffWithoutSeatbelt?.Invoke();
-            }
+            // the car will not move until the seatbelt is fastened: pressing Go only reminds the child
+            if (!SeatbeltOn && !IsLocked && AccelerateHeld)
+                RemindSeatbelt();
         }
 
         private void ReadKeyboard()

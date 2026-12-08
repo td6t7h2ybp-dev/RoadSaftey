@@ -1,3 +1,4 @@
+using RoadSafety.Core;
 using UnityEngine;
 using RoadSafety.World;
 
@@ -18,6 +19,8 @@ namespace RoadSafety.AI
     {
         [SerializeField] private Vector3 pathStart;
         [SerializeField] private Vector3 pathEnd;
+        private Vector3 roadPos;
+        private bool roadPosSet;
         [SerializeField, Min(0.5f)] private float cruiseSpeed = 6f;
         [SerializeField, Min(0.1f)] private float acceleration = 2.5f;
         [SerializeField, Min(0.1f)] private float deceleration = 6f;
@@ -45,6 +48,45 @@ namespace RoadSafety.AI
             cruiseSpeed = speedMs;
         }
 
+        /// <summary>True once the car is well behind the player (out of sight): it can come back ahead.</summary>
+        private bool PassedPlayer(Vector3 roadNow, Vector3 dir)
+        {
+            RoadSafety.Player.CarController player = RoadSafety.Player.CarController.Player;
+            if (player == null) return false;
+            Vector3 p = RoadSafety.World.RoadPath.ToRoad(player.transform.position);
+            return Vector3.Dot(roadNow - p, dir) > 45f && !Seen(roadNow);
+        }
+
+        /// <summary>A point of its lane up the road from the player that the camera does not see.</summary>
+        private Vector3 HiddenStart(Vector3 dir)
+        {
+            RoadSafety.Player.CarController player = RoadSafety.Player.CarController.Player;
+            if (player == null) return pathStart;
+            Vector3 p = RoadSafety.World.RoadPath.ToRoad(player.transform.position);
+            float startAlong = Vector3.Dot(pathStart, dir), endAlong = Vector3.Dot(pathEnd, dir);
+            for (float d = 70f; d <= 160f; d += 15f)
+            {
+                Vector3 c = pathStart + dir * (Vector3.Dot(p, dir) - d - startAlong);
+                float along = Vector3.Dot(c, dir);
+                if (along < startAlong) break; // past the start of its road: use the start
+                if (along > endAlong) continue;
+                c.y = pathStart.y;
+                if (!Seen(c)) return c;
+            }
+            return pathStart;
+        }
+
+        private static bool Seen(Vector3 roadPoint)
+        {
+            Camera cam = Camera.main;
+            if (cam == null) return false;
+            Vector3 v = cam.WorldToViewportPoint(RoadSafety.World.RoadPath.ToWorld(roadPoint) + Vector3.up);
+            return v.z > 0f && v.z < 120f && v.x > -0.1f && v.x < 1.1f && v.y > -0.1f && v.y < 1.1f;
+        }
+
+        /// <summary>Start and end of the route, in road coordinates.</summary>
+        public void GetPath(out Vector3 start, out Vector3 end) { start = pathStart; end = pathEnd; }
+
         public float CruiseSpeed
         {
             get => cruiseSpeed;
@@ -68,21 +110,29 @@ namespace RoadSafety.AI
         {
             float dt = Time.fixedDeltaTime;
             if (bdTree == null) bdTree = GetComponent<BehaviorDesigner.Runtime.BehaviorTree>();
-            BDBridge.Tick(bdTree); // Behavior Designer runs the tree
+            GameManager.MiseAJourUtilitaire(bdTree); // mise à jour utilitaire par le GameManager
             float rate = targetSpeed < speed ? deceleration : acceleration;
             speed = Mathf.MoveTowards(speed, targetSpeed, rate * dt);
 
+            // pathStart / pathEnd are road coordinates: on the winding road the car follows the bends
             Vector3 dir = (pathEnd - pathStart).normalized;
-            Vector3 next = body.position + dir * speed * dt;
-            if (Vector3.Dot(next - pathEnd, dir) > 0f)
+            if (!roadPosSet) { roadPos = RoadSafety.World.RoadPath.ToRoad(body.position); roadPosSet = true; }
+            Vector3 next = roadPos + dir * speed * dt;
+            if (Vector3.Dot(next - pathEnd, dir) > 0f || PassedPlayer(next, dir))
             {
-                // End of the road: start again from the beginning (teleport, no interpolation).
-                body.position = pathStart;
-                transform.position = pathStart;
+                // End of its trip: it comes back further up the road, somewhere the player can't see,
+                // so a car never appears out of a wall or out of nowhere (teleport, no interpolation).
+                roadPos = HiddenStart(dir);
+                Vector3 w0 = RoadSafety.World.RoadPath.ToWorld(roadPos);
+                body.position = w0;
+                transform.position = w0;
+                body.MoveRotation(RoadSafety.World.RoadPath.Rotation(roadPos.z) * Quaternion.LookRotation(dir, Vector3.up));
                 return;
             }
-            body.MovePosition(next);
-            body.MoveRotation(Quaternion.LookRotation(dir, Vector3.up));
+            roadPos = next;
+            Vector3 world = RoadSafety.World.RoadPath.ToWorld(new Vector3(next.x, pathStart.y, next.z));
+            body.MovePosition(world);
+            body.MoveRotation(RoadSafety.World.RoadPath.Rotation(next.z) * Quaternion.LookRotation(dir, Vector3.up));
         }
 
         // ---------- conditions ----------
@@ -124,7 +174,7 @@ namespace RoadSafety.AI
 
         public float SlowDownUtility()
         {
-            // Grows from 0 to 1 when a stop line (crossing, light) is 25 m → 0 m ahead.
+            // Logistic curve (course "Fonction utilitaire"): ~0 at 25 m, 0.5 at 12 m, ~1 at the line.
             float best = 0f;
             foreach (StopLine line in StopLine.All)
             {
@@ -133,9 +183,71 @@ namespace RoadSafety.AI
                 Measure(line.transform.position, out float ahead, out float sideways);
                 if (ahead < 0f || ahead > 25f || Mathf.Abs(sideways) > line.HalfWidth)
                     continue;
-                best = Mathf.Max(best, 1f - ahead / 25f);
+                best = Mathf.Max(best, UtilityFunctions.Logistic(ahead, a: 1f, b: -0.4f, c: -12f, d: 0f));
             }
             return best;
+        }
+
+        // ---------- inputs of the utility curves (BT_OtherCar) ----------
+
+        /// <summary>Distance (m) to the next stop line ahead in this lane, 60 if none; blocked = red light or pedestrians.</summary>
+        public float NextLineDistance(out bool blocked)
+        {
+            float best = 60f; blocked = false;
+            foreach (StopLine line in StopLine.All)
+            {
+                if (Vector3.Dot(line.transform.forward, transform.forward) < 0.7f) continue;
+                Measure(line.transform.position, out float ahead, out float sideways);
+                if (ahead < halfLength * 0.5f || Mathf.Abs(sideways) > line.HalfWidth || ahead >= best) continue;
+                best = ahead; blocked = line.IsBlocked;
+            }
+            lineDistance = best; // used by StopAtLine()
+            return best;
+        }
+
+        /// <summary>Distance (m) to whatever is in front (car, child, ball), 60 if nothing within the look-ahead.</summary>
+        public float ObstacleDistance() => ObstacleAhead() ? obstacleDistance : 60f;
+
+        /// <summary>Speed as a fraction of the cruise speed (0..1).</summary>
+        public float SpeedRatio => cruiseSpeed > 0f ? Mathf.Clamp01(speed / cruiseSpeed) : 0f;
+
+        private float crossingDistance;
+        public float CrossingDistance => crossingDistance;
+
+        /// <summary>A pedestrian is on a zebra crossing less than `range` metres in front of this car.</summary>
+        public bool PedestrianCrossingAhead(float range)
+        {
+            crossingDistance = float.MaxValue;
+            foreach (Townsperson t in Townsperson.All)
+            {
+                if (!t.OnTheRoad()) continue;
+                Measure(t.transform.position, out float ahead, out float _);
+                if (ahead > 0f && ahead < range && ahead < crossingDistance) crossingDistance = ahead;
+            }
+            // les piétons des scénarios (personne âgée, piéton distrait, enfant, piéton du bus)
+            foreach (RoadSafety.AI.Pedestrians.PedestrianAgent p in RoadSafety.AI.Pedestrians.PedestrianAgent.All)
+            {
+                if (p == null || !p.onRoad || p.gone) continue;
+                Measure(p.transform.position, out float ahead, out float sideways);
+                if (ahead > 0f && ahead < range && Mathf.Abs(sideways) < 6f && ahead < crossingDistance) crossingDistance = ahead;
+            }
+            // l'écolier du passage zébré
+            foreach (Pedestrian k in Pedestrian.All)
+            {
+                if (k == null || !k.IsOnRoad) continue;
+                Measure(k.transform.position, out float ahead, out float sideways);
+                if (ahead > 0f && ahead < range && Mathf.Abs(sideways) < 6f && ahead < crossingDistance) crossingDistance = ahead;
+            }
+            return crossingDistance < float.MaxValue;
+        }
+
+        /// <summary>Stops a few metres before the pedestrian and waits.</summary>
+        public NodeState GiveWay()
+        {
+            Decision = "Give way";
+            float d = crossingDistance - halfLength - 3f;
+            targetSpeed = d > 0.3f ? Mathf.Min(cruiseSpeed, d * 0.8f) : 0f;
+            return NodeState.Running;
         }
 
         // ---------- actions ----------
@@ -172,8 +284,7 @@ namespace RoadSafety.AI
 #if UNITY_EDITOR
         private void OnDrawGizmos()
         {
-            if (Application.isPlaying)
-                UnityEditor.Handles.Label(transform.position + Vector3.up * 2.8f, Decision);
+            // pas d'étiquette de décision dans la scène
         }
 #endif
     }

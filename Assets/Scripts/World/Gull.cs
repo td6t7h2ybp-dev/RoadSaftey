@@ -1,3 +1,4 @@
+using RoadSafety.Core;
 using UnityEngine;
 using RoadSafety.AI;
 
@@ -13,6 +14,8 @@ namespace RoadSafety.World
     public class Gull : MonoBehaviour
     {
         public Vector3 centre;
+        private Vector3 worldCentre;
+        private bool centreResolved;
         public float radius = 12f, speed = 0.3f, phase;
 
         private float flapUntil, nextFlap;
@@ -29,7 +32,7 @@ namespace RoadSafety.World
         private void Update()
         {
             if (bdTree == null) bdTree = GetComponent<BehaviorDesigner.Runtime.BehaviorTree>();
-            BDBridge.Tick(bdTree);
+            GameManager.MiseAJourUtilitaire(bdTree); // mise à jour utilitaire par le GameManager
         }
 
         // ---------- utilities and actions used by the Behavior Designer tasks ----------
@@ -50,7 +53,9 @@ namespace RoadSafety.World
         private NodeState Move(float wing)
         {
             float a = Time.time * speed + phase;
-            transform.position = centre + new Vector3(Mathf.Cos(a) * radius, Mathf.Sin(a * 0.7f) * 1.5f, Mathf.Sin(a) * radius);
+            // centre is in road coordinates: the gulls circle above their part of the winding street
+            if (!centreResolved) { centreResolved = true; worldCentre = RoadSafety.World.RoadPath.ToWorld(centre); }
+            transform.position = worldCentre + new Vector3(Mathf.Cos(a) * radius, Mathf.Sin(a * 0.7f) * 1.5f, Mathf.Sin(a) * radius);
             transform.rotation = Quaternion.LookRotation(new Vector3(-Mathf.Sin(a), 0f, Mathf.Cos(a))) * Quaternion.Euler(0f, 0f, 18f);
             StreetLife.Flap(transform, wing);
             return NodeState.Running;
